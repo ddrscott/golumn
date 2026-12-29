@@ -33,6 +33,7 @@ class SQLiteGrid(wx.grid.Grid):
     def __init__(self, parent, src):
         self.src = src
         self.force_grid_cursor = False
+        self.aggregates_pending = False
         wx.grid.Grid.__init__(self)
         self.Create(parent)
         self.EnableEditing(False)
@@ -65,7 +66,7 @@ class SQLiteGrid(wx.grid.Grid):
         self.Bind(wx.grid.EVT_GRID_COL_SORT, self.on_grid_col_sort)
 
         self.Bind(wx.grid.EVT_GRID_CELL_RIGHT_CLICK, self.on_cell_right_click)
-        self.Bind(wx.grid.EVT_GRID_RANGE_SELECT, self.on_calc_aggregates)
+        self.Bind(wx.grid.EVT_GRID_RANGE_SELECT, self.schedule_aggregates)
         self.bind_motions()
 
         wx.CallAfter(self.init_table, src)
@@ -82,12 +83,24 @@ class SQLiteGrid(wx.grid.Grid):
             self.update_ch_delimiter()
         self.auto_size_visible_rows()
 
+    def schedule_aggregates(self, evt=None):
+        # Clearing a range can fire before the grid moves its cursor. Read the
+        # final selection once, after both range and cell events have run.
+        if not self.aggregates_pending:
+            self.aggregates_pending = True
+            wx.CallAfter(self.on_calc_aggregates)
+
     # TODO: make a pure SQL implementation
-    def on_calc_aggregates(self, evt=None):
+    def on_calc_aggregates(self):
         """
         Iterate through entire selection to calculate the aggregate numbers.
         Then updates `agg_text` with the correct value.
         """
+        if not self:
+            return
+        self.aggregates_pending = False
+        if not self.GetNumberRows() or not self.GetNumberCols():
+            return
         top, bot, left, right, single = self.real_selection()
         parent = self.GetParent()
         count = 0
@@ -150,6 +163,7 @@ class SQLiteGrid(wx.grid.Grid):
         else:
             self.force_grid_cursor = True
             wx.CallAfter(self.SetGridCursor, evt.GetRow(), evt.GetCol())
+            self.schedule_aggregates()
 
     def bind_copy_menu(self):
         self.Bind(wx.EVT_MENU, self.on_sort_a, id=events.EVT_SORT_A)
