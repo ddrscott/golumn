@@ -363,9 +363,11 @@ class SQLiteGrid(wx.grid.Grid):
         x0 = self.XToCol(sx)
         y0 = self.YToRow(sy)
         x1 = self.XToCol(sx + w)
-        y1 = self.YToRow(sy + h)
-        if y1 < 0 and y0 >= 0:
-            y1 = self.GetNumberRows()
+        # range() needs an exclusive bound, even for a partially visible row.
+        y1 = y0
+        if h > 0 and y0 >= 0:
+            last = self.YToRow(sy + h - 1)
+            y1 = self.GetNumberRows() if last < 0 else last + 1
         return ((x0, y0), (x1, y1))
 
     # GetBestSize logic borrowed from:
